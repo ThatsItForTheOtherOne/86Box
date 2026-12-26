@@ -396,6 +396,20 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME VideoInput.Bt848Audio COMMAND vid_bt848_tests)
 
+    add_executable(vid_auravision_tests
+        vid_auravision_test.c
+        ../../src/video/vid_auravision.c
+        ../../src/device/i2c.c
+        ../../src/device/i2c_gpio.c
+    )
+    set_target_properties(vid_auravision_tests PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(vid_auravision_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/include
+        ${PROJECT_SOURCE_DIR}/src/cpu
+        ${PROJECT_BINARY_DIR}/src/include
+    )
+    add_test(NAME AuraVision COMMAND vid_auravision_tests)
+
     add_executable(vid_philips_tuner_tests
         vid_philips_tuner_test.c
         ../../src/video/vid_philips_tuner.c

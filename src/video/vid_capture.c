@@ -33,6 +33,7 @@ static const struct {
     { &bt848a_device },
     { &bt849a_device },
     { &cx878a_device },
+    { &gvmtv98_device },
     { NULL           }
     // clang-format on
 };

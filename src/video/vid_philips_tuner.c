@@ -120,6 +120,7 @@ philips_tuner_receives(const philips_tuner_t *tuner, const philips_tuner_station
         case PHILIPS_TUNER_FM1236:
         case PHILIPS_TUNER_FI1236:
         case PHILIPS_TUNER_ALPS_TSBH1:
+        case PHILIPS_TUNER_ALPS_JAPAN:
             return station->system == TUNER_SYSTEM_MN;
         default:
             return true;
@@ -140,7 +141,8 @@ philips_tuner_picture_if(const philips_tuner_t *tuner, const philips_tuner_stati
         return 40125000;
     switch (station->system) {
         case TUNER_SYSTEM_MN:
-            if (tuner->model == PHILIPS_TUNER_AUTO && station->japan)
+            if (tuner->model == PHILIPS_TUNER_ALPS_JAPAN ||
+                (tuner->model == PHILIPS_TUNER_AUTO && station->japan))
                 return 58750000;
             return 45750000;
         case TUNER_SYSTEM_LC:
@@ -148,6 +150,12 @@ philips_tuner_picture_if(const philips_tuner_t *tuner, const philips_tuner_stati
         default:
             return 38900000;
     }
+}
+
+static bool
+philips_tuner_is_alps(philips_tuner_model_t model)
+{
+    return model == PHILIPS_TUNER_ALPS_TSBH1 || model == PHILIPS_TUNER_ALPS_JAPAN;
 }
 
 /* Whether the band selected receives the station. The bands overlap at
@@ -159,7 +167,7 @@ philips_tuner_band_receives(philips_tuner_model_t model, unsigned band,
 {
     const uint32_t hz = station->picture_hz;
 
-    if (model == PHILIPS_TUNER_ALPS_TSBH1) {
+    if (philips_tuner_is_alps(model)) {
         /* Alps TSBH1 (RFMTUNER.INI): 01h low (cable 2-6, 95-99, 14-15),
            02h mid (cable 16-22, 7-13, 23-47), 08h high (48+). */
         switch (band) {
@@ -190,7 +198,7 @@ philips_tuner_band_receives(philips_tuner_model_t model, unsigned band,
 static unsigned
 philips_tuner_band(const philips_tuner_t *tuner)
 {
-    return (tuner->model == PHILIPS_TUNER_ALPS_TSBH1) ? (tuner->ports & 0x0f) : (tuner->ports & 0xb0);
+    return philips_tuner_is_alps(tuner->model) ? (tuner->ports & 0x0f) : (tuner->ports & 0xb0);
 }
 
 /* FM radio IF. */
@@ -222,7 +230,7 @@ static bool
 philips_tuner_locked(const philips_tuner_t *tuner)
 {
     const unsigned band       = philips_tuner_band(tuner);
-    const bool     valid_band = (tuner->model == PHILIPS_TUNER_ALPS_TSBH1)
+    const bool     valid_band = philips_tuner_is_alps(tuner->model)
                                     ? (band == 0x01 || band == 0x02 || band == 0x08)
                                     : (band == 0xa0 || band == 0x90 || band == 0x30);
     if (!tuner->divider || (tuner->control & 1) || !valid_band)
@@ -394,7 +402,7 @@ philips_tuner_write(UNUSED(void *bus), UNUSED(uint8_t addr), uint8_t data, void 
             break;
         }
         case TUNER_PORTS: {
-            const uint8_t mask = (tuner->model == PHILIPS_TUNER_ALPS_TSBH1) ? 0x0f : 0xb4;
+            const uint8_t mask = philips_tuner_is_alps(tuner->model) ? 0x0f : 0xb4;
             if ((tuner->ports ^ data) & mask) {
                 tuner->retune_us = video_input_get_emu_time_us();
                 tuner->tune_gen++;

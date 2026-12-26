@@ -223,6 +223,10 @@ typedef struct blit_data_struct {
     event_t  *buffer_not_in_use;
     void (*release_target)(void *);
     void *release_target_opaque;
+
+    const video_mixer_t *mixer;
+    void                *mixer_priv;
+    atomic_bool          mixed;
 } blit_data_t;
 
 static uint32_t cga_2_table[16];
@@ -257,7 +261,10 @@ video_setblit(void (*blit)(int, int, int, int, monitor_t *))
 void
 video_blit_complete_monitor(monitor_t *monitor)
 {
-    blit_data_t *blit_data_ptr   = monitor->mon_blit_data_ptr;
+    blit_data_t *blit_data_ptr = monitor->mon_blit_data_ptr;
+
+    if (atomic_exchange(&blit_data_ptr->mixed, 0))
+        blit_data_ptr->mixer->restore(monitor->target_buffer, blit_data_ptr->mixer_priv);
     blit_data_ptr->buffer_in_use = 0;
 
     thread_set_event(blit_data_ptr->buffer_not_in_use);
@@ -291,6 +298,34 @@ video_set_target_release_monitor(monitor_t *monitor, void (*release)(void *), vo
         data->release_target        = release;
         data->release_target_opaque = opaque;
     }
+}
+
+void
+video_set_mixer_monitor(monitor_t *monitor, const video_mixer_t *mixer, void *priv)
+{
+    blit_data_t *data = monitor ? monitor->mon_blit_data_ptr : NULL;
+
+    if (!data)
+        return;
+    video_wait_for_blit_monitor(monitor);
+    video_wait_for_buffer_monitor(monitor);
+    data->mixer            = mixer;
+    data->mixer_priv       = priv;
+    monitor->mon_has_mixer = !!mixer;
+}
+
+/* The renderer is done with the previous frame, so the bitmap is the display
+   card's own picture again. */
+static void
+video_mix_monitor(int x, int y, int w, int h, monitor_t *monitor)
+{
+    blit_data_t *data = monitor->mon_blit_data_ptr;
+
+    if (!data->mixer || !monitor->target_buffer)
+        return;
+    video_wait_for_buffer_monitor(monitor);
+    data->mixer->mix(monitor->target_buffer, x, y, w, h, data->mixer_priv);
+    data->mixed = 1;
 }
 
 static void
@@ -466,6 +501,7 @@ video_blit_memtoscreen_monitor(int x, int y, int w, int h, monitor_t *monitor)
     MTR_BEGIN("video", "video_blit_memtoscreen");
     video_wait_for_blit_monitor(monitor);
 
+    video_mix_monitor(x, y, w, h, monitor);
     automation_frame(x, y, w, h, monitor);
 
     monitor->mon_blit_data_ptr->busy          = 1;
@@ -488,6 +524,7 @@ video_reblit_monitor(monitor_t *monitor)
     if (data->busy || data->w <= 0 || data->h <= 0)
         return;
 
+    video_mix_monitor(data->x, data->y, data->w, data->h, monitor);
     data->busy = 1;
     data->buffer_in_use = 1;
     thread_set_event(data->wake_blit_thread);

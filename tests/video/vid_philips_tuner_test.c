@@ -360,6 +360,53 @@ test_alps_tsbh1(void)
     video_input_apply();
 }
 
+/* The Japanese Alps tuner (GV-MTV/98): the driver programs channel 1 as
+   0960h, CEh, 01h, for a 58.75 MHz IF. */
+static void
+test_alps_japan(void)
+{
+    static const struct {
+        int      channel;
+        uint32_t hz;
+        uint8_t  band;
+    } stations[] = {
+        { 1,  91250000,  0x01 },
+        { 4,  171250000, 0x02 },
+        { 13, 471250000, 0x08 },
+        { 62, 765250000, 0x08 }
+    };
+
+    video_input_standard = VIDEO_INPUT_NTSC_M_JP;
+
+    video_input_consumer_t *c     = video_input_consumer_attach(NULL, NULL);
+    philips_tuner_t        *tuner = philips_tuner_init(g_bus, 0x61, PHILIPS_TUNER_ALPS_JAPAN, c, false);
+
+    for (size_t i = 0; i < sizeof(stations) / sizeof(stations[0]); i++) {
+        assert(video_input_rf_channel_hz(VIDEO_INPUT_NTSC_M_JP, stations[i].channel) == stations[i].hz);
+        video_input_rf_channel = stations[i].channel;
+        video_input_apply();
+        tune(0x61, (uint16_t) ((stations[i].hz + 58750000) / 62500), 0xce, stations[i].band);
+        advance(2000);
+        assert(philips_tuner_is_tuned(tuner));
+        /* The US IF is 13 MHz lower: not this station. */
+        tune(0x61, (uint16_t) ((stations[i].hz + 45750000) / 62500), 0xce, stations[i].band);
+        advance(2000);
+        assert(!philips_tuner_is_tuned(tuner));
+    }
+    video_input_rf_channel = 1;
+    video_input_apply();
+    tune(0x61, 0x0960, 0xce, 0x01);
+    advance(2000);
+    assert(philips_tuner_is_tuned(tuner));
+
+    printf("Alps, Japan: channels 1, 4, 13 and 62 at a 58.75 MHz IF\n");
+    philips_tuner_close(tuner);
+    video_input_consumer_detach(c);
+    video_input_standard   = VIDEO_INPUT_NTSC_M;
+    video_input_rf_channel = 0;
+    video_input_apply();
+}
+
 int
 main(void)
 {
@@ -372,6 +419,7 @@ main(void)
     test_fi1236();
     test_fm1236_differs();
     test_alps_tsbh1();
+    test_alps_japan();
     video_input_consumer_detach(c);
 
     i2c_removebus(g_bus);

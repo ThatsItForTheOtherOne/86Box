@@ -372,11 +372,12 @@ SettingsDisplay::onCurrentMachineChanged(int machineId)
     updateCaptureCardConfigure();
 
 
-    const bool hasPci = machine_has_bus(machineId, MACHINE_BUS_PCI) > 0;
-    ui->widgetCaptureCard->setVisible(hasPci);
-    ui->labelCaptureCard->setVisible(hasPci);
-    ui->comboBoxCaptureCard->setVisible(hasPci);
-    ui->pushButtonConfigureCaptureCard->setVisible(hasPci);
+    /* None is always listed; a card besides it fits the machine. */
+    const bool hasCards = ui->comboBoxCaptureCard->count() > 1;
+    ui->widgetCaptureCard->setVisible(hasCards);
+    ui->labelCaptureCard->setVisible(hasCards);
+    ui->comboBoxCaptureCard->setVisible(hasCards);
+    ui->pushButtonConfigureCaptureCard->setVisible(hasCards);
     updateCaptureCardConfigure();
     updateVideoSelectors();
 }
@@ -457,10 +458,9 @@ SettingsDisplay::configureVideoCard(int slot)
 void
 SettingsDisplay::updateVideoInputVisibility()
 {
-    const bool hasPci  = machine_has_bus(machineId, MACHINE_BUS_PCI) > 0;
     const bool capable = selectedCaptureCard() != CAPTURE_CARD_NONE ||
                          video_input_vm_is_capable(machineId, videoCard);
-    const bool showTab = hasPci || capable;
+    const bool showTab = (ui->comboBoxCaptureCard->count() > 1) || capable;
     auto      *tabs    = ui->tabWidgetDisplay;
     const int  tabIdx  = tabs->indexOf(ui->tabVideoInput);
 
@@ -496,8 +496,9 @@ SettingsDisplay::on_pushButtonConfigureCaptureCard_clicked()
 int
 SettingsDisplay::selectedCaptureCard() const
 {
-    return machine_has_bus(machineId, MACHINE_BUS_PCI) > 0 ?
-           ui->comboBoxCaptureCard->currentData().toInt() : CAPTURE_CARD_NONE;
+    /* Only cards that fit the machine are listed. */
+    const QVariant card = ui->comboBoxCaptureCard->currentData();
+    return card.isValid() ? card.toInt() : CAPTURE_CARD_NONE;
 }
 
 void

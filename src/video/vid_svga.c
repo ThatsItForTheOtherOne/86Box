@@ -44,6 +44,36 @@
 #include <86box/vid_svga_render.h>
 #include <86box/vid_xga_device.h>
 
+/* Where the active display starts after the sync pulses. The picture leaves
+   the DAC two characters after the CRTC's count (mode 12h: retrace at 84 for
+   a front porch ending at 656 dots). CR5 bits 6-5 hold the pulse at the
+   connector back by up to three characters from where CR4 and CR5 put it. */
+static void
+svga_update_back_porch(svga_t *svga)
+{
+    const int hsyncskew  = (svga->crtc[5] >> 5) & 3;
+    const int hsyncstart = svga->crtc[4];
+    const int vsyncstart = svga->vsyncstart - 1;
+    int       hsyncend   = (hsyncstart & ~0x1f) | (svga->crtc[5] & 0x1f);
+    int       vsyncend   = (vsyncstart & ~0x0f) | (svga->crtc[0x11] & 0x0f);
+
+    if (hsyncend <= hsyncstart)
+        hsyncend += 0x20;
+    if (vsyncend <= vsyncstart)
+        vsyncend += 0x10;
+
+    const int x = ((svga->htotal & 0x7fff) - (hsyncend + hsyncskew) + 2) * svga->dots_per_clock -
+                  (enable_overscan ? svga->left_overscan : 0);
+    const int y = svga->vtotal - vsyncend - (enable_overscan ? svga->y_add : 0);
+
+    svga->monitor->mon_back_porch_x = (x > 0) ? x : 0;
+    svga->monitor->mon_back_porch_y = (y > 0) ? y : 0;
+    svga->monitor->mon_sync_x       = (hsyncend - hsyncstart) * svga->dots_per_clock;
+    svga->monitor->mon_sync_y       = vsyncend - vsyncstart;
+    svga->monitor->mon_total_dots   = (svga->htotal & 0x7fff) * svga->dots_per_clock;
+    svga->monitor->mon_total_lines  = svga->vtotal;
+}
+
 void svga_doblit(int wx, int wy, svga_t *svga);
 void svga_poll(void *priv);
 
@@ -2852,6 +2882,8 @@ svga_doblit(int wx, int wy, svga_t *svga)
         }
     }
 
+    if (svga->monitor->mon_has_mixer)
+        svga_update_back_porch(svga);
     video_blit_memtoscreen_monitor(x_start, y_start, svga->monitor->mon_xsize + x_add, svga->monitor->mon_ysize + y_add, svga->monitor);
 
     if (svga->vertical_linedbl)

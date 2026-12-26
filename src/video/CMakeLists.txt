@@ -25,6 +25,8 @@ add_library(vid OBJECT
     vid_bt848.c
     vid_bt829.c
     vid_capture.c
+    vid_gvmtv.c
+    vid_auravision.c
     vid_philips_tuner.c
     vid_tv_station.c
     vid_tv_i2c.c

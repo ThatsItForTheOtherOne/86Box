@@ -958,6 +958,15 @@ pc98_present_frame(pc98_86box_t *d)
     }
     if (d->linear_graphics)
         pc98_interpolate_rasters(d);
+    if (monitor->mon_has_mixer) {
+        monitor->mon_back_porch_x = 8 * d->core.text_gdc.hbp;
+        monitor->mon_back_porch_y = d->layout.start;
+        monitor->mon_sync_x       = 8 * d->core.text_gdc.hs;
+        monitor->mon_sync_y       = d->core.text_gdc.vs;
+        monitor->mon_total_dots   = (int) (8 * (d->core.text_gdc.hs + d->core.text_gdc.hbp + d->core.text_gdc.aw +
+                                                d->core.text_gdc.hfp));
+        monitor->mon_total_lines  = pc98_gdc_frame_lines(&d->core.text_gdc);
+    }
     video_blit_memtoscreen_monitor(0, 0, disp_x, disp_y, monitor);
     frames++;
     monitor->mon_res_x = disp_x;

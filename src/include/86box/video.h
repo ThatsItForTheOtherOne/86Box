@@ -172,6 +172,16 @@ typedef struct monitor_t {
     bitmap_t                *target_buffer;
     int                      mon_overscan_x;
     int                      mon_overscan_y;
+    /* A video_mixer_t is fitted. Only then does the display card fill in the
+       timing below: from the end of the sync pulses at the connector to the
+       first active dot and line, 0 if it does not say. */
+    int                      mon_has_mixer;
+    int                      mon_back_porch_x;
+    int                      mon_back_porch_y;
+    int                      mon_sync_x;      /* the sync pulses, in dots and lines */
+    int                      mon_sync_y;
+    int                      mon_total_dots;  /* per line, blanking included */
+    int                      mon_total_lines; /* per frame, likewise */
     int                      mon_force_resize;
     int                      mon_fullchange;
     int                      mon_changeframecount;
@@ -339,6 +349,17 @@ extern void video_wait_for_blit_monitor(monitor_t *monitor);
 extern void video_wait_for_buffer_monitor(monitor_t *monitor);
 /* Asynchronous producers must finish writing before this monitor's bitmap is freed. */
 extern void video_set_target_release_monitor(monitor_t *monitor, void (*release)(void *), void *opaque);
+
+/* A card the display's analog RGB loops through on its way to the monitor.
+   mix() draws on the finished frame (x, y, w, h) in the emulation thread;
+   restore() puts the display card's pixels back once the renderer has copied
+   the frame, as display cards only redraw what changed. NULL to remove. */
+typedef struct video_mixer_t {
+    void (*mix)(bitmap_t *target, int x, int y, int w, int h, void *priv);
+    void (*restore)(bitmap_t *target, void *priv);
+} video_mixer_t;
+
+extern void video_set_mixer_monitor(monitor_t *monitor, const video_mixer_t *mixer, void *priv);
 
 extern int video_6845_get_hsync_delay(const uint8_t *crtc, int hsync_width);
 

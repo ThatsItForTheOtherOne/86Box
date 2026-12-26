@@ -31,6 +31,7 @@ extern const device_t bt848_device;
 extern const device_t bt848a_device;
 extern const device_t bt849a_device;
 extern const device_t cx878a_device;
+extern const device_t gvmtv98_device;
 #endif
 
 #ifdef __cplusplus
